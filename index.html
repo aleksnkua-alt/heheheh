@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Сожги это</title>
+    
+    <!-- Подключаем Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Шрифты: Рукописный для записки, строгий для интерфейса -->
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Montserrat:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            background: radial-gradient(circle at center, #1a0b0b 0%, #000000 100%);
+            color: #ffffff;
+            font-family: 'Montserrat', sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Рукописный шрифт для записки */
+        .font-hand {
+            font-family: 'Caveat', cursive;
+        }
+
+        /* Анимация огненных частиц */
+        @keyframes burnUp {
+            0% { 
+                transform: translateY(0) scale(0.5) rotate(0deg); 
+                opacity: 1; 
+                filter: brightness(1.5);
+            }
+            50% {
+                opacity: 1;
+            }
+            100% { 
+                transform: translateY(-150px) scale(2) rotate(45deg); 
+                opacity: 0; 
+                filter: brightness(0.5);
+            }
+        }
+        
+        .fire-particle {
+            position: absolute;
+            pointer-events: none;
+            animation: burnUp 1s ease-out forwards;
+            font-size: 2.5rem;
+            z-index: 50;
+            text-shadow: 0 0 10px #ff4500;
+        }
+
+        /* Анимация пепла в конце */
+        @keyframes ashFall {
+            0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(360deg); opacity: 0; }
+        }
+        
+        .ash {
+            position: absolute;
+            background-color: #333;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: ashFall linear forwards;
+            z-index: 40;
+            filter: blur(1px);
+        }
+
+        /* Тряска при сжигании */
+        @keyframes tremble {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-2px, 1px) rotate(-1deg); }
+            50% { transform: translate(1px, -2px) rotate(1deg); }
+            75% { transform: translate(2px, 2px) rotate(-0.5deg); }
+        }
+
+        .burning-active {
+            animation: tremble 0.2s infinite;
+        }
+
+        /* Плавное исчезновение записки */
+        .disintegrate {
+            transition: all 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+            transform: scale(0.8) translateY(50px);
+            opacity: 0;
+            filter: blur(10px) brightness(0);
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex items-center justify-center relative">
+
+    <!-- Интерфейс игры -->
+    <div id="game-container" class="relative z-10 w-full max-w-md px-6 flex flex-col items-center gap-10 text-center cursor-pointer h-full justify-center">
+        
+        <!-- Заголовок -->
+        <h1 id="title" class="text-3xl font-bold text-gray-400 tracking-widest uppercase opacity-70 transition-opacity duration-1000">
+            Сожги эту мысль
+        </h1>
+
+        <!-- Записка -->
+        <div id="paper-wrapper" class="relative w-64 h-64 md:w-80 md:h-80 flex items-center justify-center transition-all duration-300">
+            
+            <!-- Сама бумага -->
+            <div id="the-paper" class="relative w-full h-full bg-[#f4ebd0] rounded-sm shadow-2xl flex flex-col items-center justify-center transform rotate-3 overflow-hidden transition-all duration-300">
+                
+                <!-- Текст на записке -->
+                <div class="relative z-10 text-center">
+                    <p class="font-hand text-5xl text-gray-800 transform -rotate-6 opacity-90">
+                        ищу тебя...
+                    </p>
+                    <p class="font-hand text-2xl text-gray-600 transform -rotate-6 mt-4 opacity-70">
+                        (хватит)
+                    </p>
+                </div>
+
+                <!-- Слой обугливания (чернеет от кликов) -->
+                <div id="char-overlay" class="absolute inset-0 bg-black opacity-0 transition-opacity duration-300 mix-blend-multiply z-20 pointer-events-none"></div>
+                
+                <!-- Внутреннее свечение огня по краям -->
+                <div id="fire-glow" class="absolute inset-0 opacity-0 transition-opacity duration-300 z-30 pointer-events-none" style="box-shadow: inset 0 0 50px #ff4500, inset 0 0 100px #ff0000;"></div>
+            </div>
+            
+            <!-- Внешнее свечение при сгорании -->
+            <div id="outer-glow" class="absolute inset-0 rounded-full bg-orange-500 opacity-0 blur-3xl transition-opacity duration-300 pointer-events-none -z-10"></div>
+        </div>
+
+        <!-- Индикатор пламени -->
+        <div id="status-area" class="w-full space-y-4">
+            <p id="instruction" class="text-sm text-gray-500 uppercase tracking-widest">
+                Тапай, чтобы разжечь огонь
+            </p>
+
+            <!-- Прогресс бар -->
+            <div class="w-full h-2 bg-gray-900 rounded-full overflow-hidden relative">
+                <div id="progress-bar" class="h-full bg-gradient-to-r from-orange-600 via-red-500 to-yellow-400 w-0 transition-all duration-200 shadow-[0_0_15px_#ff4500]">
+                </div>
+            </div>
+        </div>
+
+        <!-- Финальный экран (Скрыт) -->
+        <div id="win-message" class="hidden absolute inset-0 flex-col items-center justify-center gap-6 p-6 bg-black/80 backdrop-blur-sm z-50">
+            <h2 class="text-4xl md:text-5xl font-bold text-white tracking-widest uppercase drop-shadow-[0_0_15px_rgba(255,69,0,0.8)] opacity-0 transform translate-y-10 transition-all duration-1000" id="final-text-1">
+                Всё сгорело.
+            </h2>
+            <p class="text-xl text-gray-400 italic opacity-0 transform translate-y-5 transition-all duration-1000 delay-700" id="final-text-2">
+                Остался только пепел...
+            </p>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Логика сжигания ---
+        let taps = 0;
+        const maxTaps = 30; // 30 кликов до полного уничтожения
+        let isBurned = false;
+        
+        // Элементы
+        const paperWrapper = document.getElementById('paper-wrapper');
+        const thePaper = document.getElementById('the-paper');
+        const charOverlay = document.getElementById('char-overlay');
+        const fireGlow = document.getElementById('fire-glow');
+        const outerGlow = document.getElementById('outer-glow');
+        const progressBar = document.getElementById('progress-bar');
+        const statusArea = document.getElementById('status-area');
+        const title = document.getElementById('title');
+        const winMessage = document.getElementById('win-message');
+        const finalText1 = document.getElementById('final-text-1');
+        const finalText2 = document.getElementById('final-text-2');
+
+        const fireEmojis = ['🔥', '💥', '✨', '💨'];
+
+        // Обработчик клика
+        document.body.addEventListener('click', (e) => {
+            if (isBurned) return;
+
+            taps++;
+            updateVisuals();
+            spawnFire(e.clientX, e.clientY);
+
+            // Тряска записки
+            paperWrapper.classList.add('burning-active');
+            setTimeout(() => {
+                paperWrapper.classList.remove('burning-active');
+            }, 200);
+
+            if (taps >= maxTaps) {
+                burnToAshes();
+            }
+        });
+
+        function updateVisuals() {
+            const progress = taps / maxTaps;
+            
+            // Заполняем шкалу прогресса
+            progressBar.style.width = `${progress * 100}%`;
+            
+            // Бумага чернеет
+            charOverlay.style.opacity = progress * 0.9;
+            
+            // Усиливается огненное свечение
+            fireGlow.style.opacity = progress;
+            outerGlow.style.opacity = progress * 0.6;
+            
+            // Края бумаги "съедаются" (уменьшаем радиус для эффекта сжатия)
+            const scale = 1 - (progress * 0.1);
+            thePaper.style.transform = `rotate(3deg) scale(${scale})`;
+
+            // Вибрация телефона при тапе
+            if (navigator.vibrate) navigator.vibrate(40);
+        }
+
+        function spawnFire(x, y) {
+            // Создаем 2-3 частицы за один клик для густоты
+            const particleCount = Math.floor(Math.random() * 2) + 2;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.classList.add('fire-particle');
+                
+                // Рандомизируем огонь или искры
+                particle.innerText = Math.random() > 0.8 ? '✨' : '🔥';
+                
+                // Разброс координат вокруг места клика
+                const randomX = (Math.random() - 0.5) * 80;
+                const randomY = (Math.random() - 0.5) * 40;
+                
+                particle.style.left = `${x + randomX - 20}px`;
+                particle.style.top = `${y + randomY - 20}px`;
+                
+                // Рандомный размер пламени
+                particle.style.transform = `scale(${Math.random() * 0.5 + 0.8})`;
+                
+                document.body.appendChild(particle);
+
+                // Удаляем элемент после завершения CSS анимации
+                setTimeout(() => {
+                    particle.remove();
+                }, 1000);
+            }
+        }
+
+        function burnToAshes() {
+            isBurned = true;
+
+            // Мощная вибрация разрушения
+            if (navigator.vibrate) navigator.vibrate([200, 100, 300, 100, 400]);
+
+            // Анимация: бумага рассыпается
+            thePaper.classList.add('disintegrate');
+            outerGlow.style.opacity = '1';
+            outerGlow.style.transform = 'scale(2)';
+            outerGlow.style.background = '#ff0000'; // Вспышка
+
+            // Скрываем интерфейс
+            statusArea.style.opacity = '0';
+            title.style.opacity = '0';
+
+            // Генерируем дождь из пепла
+            createAshRain();
+
+            // Через 1.5 секунды показываем финальный экран
+            setTimeout(() => {
+                paperWrapper.style.display = 'none';
+                winMessage.classList.remove('hidden');
+                winMessage.style.display = 'flex';
+                
+                // Запускаем появление текста
+                setTimeout(() => {
+                    finalText1.style.opacity = '1';
+                    finalText1.style.transform = 'translateY(0)';
+                }, 100);
+                
+                setTimeout(() => {
+                    finalText2.style.opacity = '1';
+                    finalText2.style.transform = 'translateY(0)';
+                }, 800);
+
+                // Погашаем внешнюю вспышку
+                outerGlow.style.opacity = '0';
+            }, 1500);
+        }
+
+        function createAshRain() {
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+
+            for (let i = 0; i < 60; i++) {
+                const ash = document.createElement('div');
+                ash.classList.add('ash');
+                
+                // Разброс пепла от центра
+                ash.style.left = `${centerX + (Math.random() - 0.5) * 300}px`;
+                ash.style.top = `${centerY + (Math.random() - 0.5) * 100 - 100}px`;
+                
+                // Рандомный размер и цвет пепла (от темно-серого до черного)
+                const size = Math.random() * 10 + 4;
+                ash.style.width = `${size}px`;
+                ash.style.height = `${size}px`;
+                ash.style.backgroundColor = Math.random() > 0.5 ? '#222' : '#444';
+                
+                // Разная скорость падения
+                ash.style.animationDuration = `${Math.random() * 3 + 2}s`;
+                
+                document.body.appendChild(ash);
+
+                setTimeout(() => {
+                    ash.remove();
+                }, 5000);
+            }
+        }
+    </script>
+</body>
+</html>
+
+
+
